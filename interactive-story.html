@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>奇幻故事實驗室 Pro - 12步大冒險</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #FF6B6B; --secondary: #4ECDC4; --accent: #FFE66D; --bg: #F0F7FA; }
+        body { font-family: 'ZCOOL KuaiLe', 'Microsoft JhengHei', sans-serif; background-color: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        #game-box { width: 95%; max-width: 800px; background: white; padding: 30px; border-radius: 40px; border: 6px solid #333; box-shadow: 10px 10px 0px #333; text-align: center; }
+        .progress-container { margin-bottom: 20px; }
+        .bar-bg { width: 100%; height: 15px; background: #eee; border-radius: 10px; overflow: hidden; border: 2px solid #333; }
+        .bar-fill { width: 0%; height: 100%; background: var(--primary); transition: width 0.4s; }
+        .screen { display: none; }
+        .screen.active { display: block; }
+        h2 { font-size: 1.5rem; color: #333; margin-bottom: 20px; min-height: 3.5em; display: flex; align-items: center; justify-content: center; line-height: 1.4; }
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .opt-btn { background: white; border: 3px solid #333; padding: 15px; border-radius: 20px; cursor: pointer; font-size: 1rem; transition: 0.2s; font-family: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .opt-btn:hover { transform: scale(1.03); background: var(--accent); }
+        .emoji { font-size: 2.2rem; margin-bottom: 5px; }
+        #result-display { background: #f9f9f9; padding: 20px; border-radius: 15px; border: 2px dashed #ccc; margin: 15px 0; text-align: left; font-size: 1rem; line-height: 1.6; max-height: 200px; overflow-y: auto; }
+        .grade { font-size: 4rem; color: var(--primary); margin: 10px 0; font-weight: bold; text-shadow: 2px 2px #333; }
+        canvas { max-width: 350px; margin: 0 auto; }
+        .theme-title { color: var(--primary); font-size: 2rem; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="game-box">
+    <div id="progress-area" style="display:none;">
+        <div class="progress-container">
+            <div class="bar-bg"><div id="progress-fill" class="bar-fill"></div></div>
+            <p id="step-counter">第 1 步 / 12</p>
+        </div>
+    </div>
+
+    <!-- 開始頁面 -->
+    <div id="start-screen" class="screen active">
+        <h1 class="theme-title">🌟 奇幻故事實驗室 🌟</h1>
+        <p style="font-size: 1.2rem;">小朋友，揀一個主題開始你嘅 12 步大冒險啦！</p>
+        <div class="options-grid">
+            <button class="opt-btn" onclick="startStory('west')"><span class="emoji">🐒</span>《西遊記》冒險</button>
+            <button class="opt-btn" onclick="startStory('three')"><span class="emoji">⚔️</span>三國演義傳奇</button>
+            <button class="opt-btn" onclick="startStory('train')"><span class="emoji">🚂</span>夢幻鐵路列車</button>
+            <button class="opt-btn" onclick="startStory('japan')"><span class="emoji">🥷</span>日本忍者之路</button>
+        </div>
+    </div>
+
+    <!-- 互動頁面 -->
+    <div id="quiz-screen" class="screen">
+        <h2 id="question-text">載入中...</h2>
+        <div class="options-grid" id="options-container"></div>
+    </div>
+
+    <!-- 結果頁面 -->
+    <div id="result-screen" class="screen">
+        <h2>🎉 恭喜你完成咗個故事！</h2>
+        <div class="grade" id="final-grade">A</div>
+        <p id="final-comment" style="font-weight:bold;"></p>
+        <div id="result-display"></div>
+        <canvas id="radarChart"></canvas>
+        <br>
+        <button class="opt-btn" style="margin:20px auto; width: 200px;" onclick="location.reload()">再玩一次 🔄</button>
+    </div>
+</div>
+
+<script>
+    // 每個選擇的分數格式: [Logic, Fun, Creative, Coherence]
+    const storyDB = {
+        west: [
+            { q: "故事開始！你想扮演邊個？", opts: [
+                { t: "法力無邊嘅孫悟空", e: "🐒", s: [10, 8, 5, 10] },
+                { t: "鍾意食嘢嘅豬八戒", e: "🐷", s: [10, 10, 5, 10] },
+                { t: "一隻路過嘅機械猴子", e: "🤖", s: [5, 9, 10, 6] },
+                { t: "一粒識講嘢嘅仙丹", e: "💊", s: [7, 8, 10, 8] }
+            ]},
+            { q: "師傅被妖怪抓走咗！你要點樣去追？", opts: [
+                { t: "翻個筋斗雲飛過去", e: "☁️", s: [10, 7, 5, 10] },
+                { t: "坐噴射背包飛過去", e: "🚀", s: [4, 10, 10, 4] }, // 陷阱：現代 vs 古代
+                { t: "變出一架超級跑車", e: "🏎️", s: [2, 10, 10, 2] }, // 陷阱
+                { t: "沿路問小動物攞情報", e: "🐿️", s: [10, 8, 7, 10] }
+            ]},
+            { q: "前面有一座火焰山擋路，火好猛，點算？", opts: [
+                { t: "借芭蕉扇熄火", e: "🍃", s: [10, 6, 4, 10] },
+                { t: "用滅火筒噴熄佢", e: "🧯", s: [5, 9, 9, 5] },
+                { t: "請龍王落一場大雨", e: "🌧️", s: [10, 8, 6, 10] },
+                { t: "試吓吹口哨吹熄啲火", e: "😙", s: [2, 7, 8, 3] }
+            ]},
+            { q: "遇到一個扮成老婆婆嘅妖怪，佢想請你食嘢：", opts: [
+                { t: "用火眼金睛睇清楚佢", e: "👁️", s: [10, 7, 5, 10] },
+                { t: "開心地食晒佢啲饅頭", e: "🥯", s: [5, 9, 4, 8] },
+                { t: "禮貌地拒絕並繼續前進", e: "🚫", s: [9, 5, 4, 9] },
+                { t: "叫佢一齊玩捉迷藏", e: "🙈", s: [3, 10, 10, 4] }
+            ]},
+            { q: "終於見到妖怪個巢穴，但大門鎖住咗：", opts: [
+                { t: "用金箍棒變大撞開佢", e: "🪄", s: [10, 8, 5, 10] },
+                { t: "變細個由門縫捐入去", e: "🐜", s: [10, 9, 8, 10] },
+                { t: "喺門口唱《世上只有師傅好》", e: "🎤", s: [4, 10, 10, 6] },
+                { t: "用激光劍切開道門", e: "🤺", s: [2, 9, 10, 3] }
+            ]},
+            { q: "妖怪要求同你比賽，贏咗先放人：", opts: [
+                { t: "比拼法術變身", e: "🦊", s: [10, 8, 7, 10] },
+                { t: "比拼食熱狗大賽", e: "🌭", s: [6, 10, 9, 7] },
+                { t: "比拼打機 (Switch)", e: "🎮", s: [1, 10, 10, 2] }, // 陷阱
+                { t: "比拼講笑話", e: "🤣", s: [8, 10, 10, 9] }
+            ]},
+            { q: "妖怪輸咗想逃走，你會點做？", opts: [
+                { t: "用紫金葫蘆收咗佢", e: "🏺", s: [10, 7, 6, 10] },
+                { t: "送佢去外太空", e: "🌌", s: [4, 10, 10, 5] },
+                { t: "同佢做朋友，教佢做好人", e: "🤝", s: [9, 8, 8, 10] },
+                { t: "由得佢走，費事煩", e: "🚶", s: [5, 3, 2, 6] }
+            ]},
+            { q: "師傅救返出嚟，但佢嚇到暈咗：", opts: [
+                { t: "餵佢食一顆仙丹", e: "💊", s: [10, 6, 5, 10] },
+                { t: "喺佢耳邊大聲叫醒佢", e: "📣", s: [8, 9, 6, 9] },
+                { t: "淋一盤凍水去佢度", e: "💦", s: [6, 10, 8, 7] },
+                { t: "等佢自然醒，自己去玩", e: "⏳", s: [7, 4, 3, 8] }
+            ]},
+            { q: "師傅醒咗話想食水果，你去邊度搵？", opts: [
+                { t: "去天宮偷仙桃", e: "🍑", s: [9, 10, 8, 9] },
+                { t: "去便利店買個飯盒", e: "🍱", s: [1, 9, 10, 2] }, // 陷阱
+                { t: "喺附近森林摘野果", e: "🍎", s: [10, 6, 4, 10] },
+                { t: "變出一張滿漢全席", e: "🍲", s: [8, 9, 10, 9] }
+            ]},
+            { q: "終於可以繼續取經，你嘅心情係：", opts: [
+                { t: "充滿勇氣，迎接挑戰", e: "🦁", s: [10, 6, 4, 10] },
+                { t: "想快啲返屋企睇電視", e: "📺", s: [3, 9, 8, 4] },
+                { t: "覺得同大家一齊最開心", e: "❤️", s: [10, 9, 7, 10] },
+                { t: "想再同妖怪玩多陣", e: "👺", s: [5, 10, 9, 7] }
+            ]}
+        ],
+        three: [
+            { q: "你係邊個國家嘅小將軍？", opts: [
+                { t: "蜀國（仁義之師）", e: "🟢", s: [10, 7, 5, 10] },
+                { t: "魏國（強大軍隊）", e: "🔵", s: [10, 7, 5, 10] },
+                { t: "吳國（擅長水戰）", e: "🔴", s: [10, 7, 5, 10] },
+                { t: "熊貓王國", e: "🐼", s: [5, 10, 10, 6] }
+            ]},
+            { q: "敵軍喺城外叫戰，但你哋唔夠人打：", opts: [
+                { t: "使出空城計，假裝淡定", e: "🎵", s: [10, 10, 10, 10] },
+                { t: "打電話叫警察幫手", e: "📞", s: [1, 10, 10, 2] }, // 陷阱
+                { t: "堅守城門，準備滾石", e: "🪨", s: [10, 6, 5, 10] },
+                { t: "寫封信叫佢哋返屋企食飯", e: "✉️", s: [7, 10, 9, 8] }
+            ]},
+            { q: "要渡河去偷襲敵營，點樣過河好？", opts: [
+                { t: "草船借箭，順便過河", e: "🏹", s: [10, 9, 10, 10] },
+                { t: "用空氣墊浮過去", e: "🎈", s: [4, 10, 10, 5] },
+                { t: "潛水游過去", e: "🏊", s: [9, 8, 7, 10] },
+                { t: "叫直升機接送", e: "🚁", s: [1, 10, 10, 2] } // 陷阱
+            ]},
+            { q: "捉到敵軍大將，你會點處置佢？", opts: [
+                { t: "以禮相待，勸佢加入", e: "🤝", s: [10, 7, 6, 10] },
+                { t: "關佢入地牢食麵包", e: "🍞", s: [8, 6, 4, 9] },
+                { t: "罰佢抄寫《論語》一百次", e: "📝", s: [6, 10, 10, 8] },
+                { t: "同佢一齊跳舞慶祝", e: "💃", s: [3, 10, 10, 5] }
+            ]},
+            { q: "軍糧快食完啦，點算好？", opts: [
+                { t: "去附近農村借糧", e: "🌾", s: [10, 5, 4, 10] },
+                { t: "發明「木牛流馬」運糧", e: "🐂", s: [10, 9, 10, 10] },
+                { t: "去網購平台叫外賣", e: "📱", s: [1, 10, 10, 1] }, // 陷阱
+                { t: "大家一齊忍餓，加油！", e: "✊", s: [7, 3, 2, 8] }
+            ]},
+            { q: "軍師諸葛亮病咗，你需要搵藥：", opts: [
+                { t: "去深山搵仙鶴攞藥草", e: "🦢", s: [9, 10, 9, 10] },
+                { t: "去藥房買感冒藥", e: "💊", s: [2, 9, 8, 3] },
+                { t: "喺營地煮熱飲畀佢", e: "☕", s: [10, 5, 4, 10] },
+                { t: "叫佢多啲飲暖水", e: "🚰", s: [8, 4, 2, 9] }
+            ]},
+            { q: "敵軍使出火攻，點樣防禦？", opts: [
+                { t: "向天借東風，吹返轉頭", e: "🌬️", s: [10, 10, 9, 10] },
+                { t: "用滅火沙遮住啲火", e: "🏜️", s: [9, 6, 5, 9] },
+                { t: "跳晒落河避火", e: "🌊", s: [8, 7, 6, 9] },
+                { t: "用冰淇淋去滅火", e: "🍦", s: [2, 10, 10, 4] }
+            ]},
+            { q: "終於贏咗一場大仗，要獎勵士兵：", opts: [
+                { t: "開一個營火派對", e: "🔥", s: [10, 9, 6, 10] },
+                { t: "放佢哋返屋企放假", e: "🏖️", s: [9, 7, 5, 9] },
+                { t: "每人送一張超時空戰士卡", e: "🃏", s: [4, 10, 10, 5] },
+                { t: "每人派一碗白飯", e: "🍚", s: [7, 4, 2, 8] }
+            ]},
+            { q: "國王想封你做大將軍，你會：", opts: [
+                { t: "謙虛地接受，繼續努力", e: "🎖️", s: [10, 6, 4, 10] },
+                { t: "要求更多嘅零食做獎勵", e: "🍿", s: [6, 10, 9, 7] },
+                { t: "話自己仲有好多嘢學", e: "📚", s: [10, 5, 4, 10] },
+                { t: "推辭，話想去環遊世界", e: "🌎", s: [8, 9, 10, 8] }
+            ]},
+            { q: "三國冒險接近尾聲，你最難忘係：", opts: [
+                { t: "同伙伴一齊作戰嘅日子", e: "👬", s: [10, 9, 6, 10] },
+                { t: "戰場上啲馬好型", e: "🐎", s: [8, 7, 5, 9] },
+                { t: "諸葛亮嘅神奇計謀", e: "✨", s: [10, 8, 8, 10] },
+                { t: "嗰餐好食嘅慶功宴", e: "🍖", s: [9, 9, 6, 10] }
+            ]}
+        ],
+        train: [
+            { q: "你想駕駛邊種列車？", opts: [
+                { t: "復古蒸汽火車", e: "🚂", s: [10, 8, 5, 10] },
+                { t: "超音速磁浮列車", e: "🚄", s: [10, 8, 7, 10] },
+                { t: "識得喺雲上面行嘅火車", e: "☁️", s: [8, 10, 10, 9] },
+                { t: "一架用朱古力做燃料嘅車", e: "🍫", s: [5, 10, 10, 6] }
+            ]},
+            { q: "列車準備出發，首先要檢查：", opts: [
+                { t: "燃料同引擎", e: "⛽", s: [10, 5, 4, 10] },
+                { t: "車廂有無蜘蛛網", e: "🕷️", s: [7, 8, 6, 9] },
+                { t: "司機有無帶零食", e: "🍪", s: [5, 10, 8, 7] },
+                { t: "軌道有無小動物", e: "🐰", s: [10, 7, 7, 10] }
+            ]},
+            { q: "前面鐵軌有隻大象瞓緊覺，點算？", opts: [
+                { t: "輕輕鳴笛叫醒佢", e: "🎺", s: [10, 7, 5, 10] },
+                { t: "用吊臂將大象搬走", e: "🏗️", s: [9, 9, 8, 10] },
+                { t: "請佢食一籃香蕉誘佢走", e: "🍌", s: [10, 10, 9, 10] },
+                { t: "直接開過去，唔理佢", e: "💥", s: [1, 2, 1, 5] } // 嚴重邏輯陷阱
+            ]},
+            { q: "有個乘客話佢唔見咗件重要嘢：", opts: [
+                { t: "幫佢廣播搵返失物", e: "📢", s: [10, 6, 4, 10] },
+                { t: "叫全車人一齊幫手搵", e: "🔍", s: [9, 9, 7, 10] },
+                { t: "話畀佢聽唔見咗就無喇", e: "🤷", s: [4, 2, 1, 6] },
+                { t: "原來件嘢係一個隱形披風", e: "🧥", s: [6, 10, 10, 8] }
+            ]},
+            { q: "列車進入隧道，但燈壞咗：", opts: [
+                { t: "打開車頭強力探照燈", e: "🔦", s: [10, 7, 5, 10] },
+                { t: "叫全車乘客一齊開手機燈", e: "📱", s: [9, 9, 8, 10] },
+                { t: "用螢光劑將成架車整到發光", e: "✨", s: [7, 10, 10, 8] },
+                { t: "喺黑暗中玩講鬼故事", e: "👻", s: [4, 10, 9, 5] }
+            ]},
+            { q: "前面鐵軌斷咗！要點樣跨過去？", opts: [
+                { t: "變形出飛翼飛過去", e: "🦅", s: [7, 10, 10, 8] },
+                { t: "即時快速起一條臨時橋", e: "🌉", s: [10, 8, 9, 10] },
+                { t: "叫乘客落車一齊抬架車過", e: "🏋️", s: [3, 9, 10, 4] },
+                { t: "將火車變成潛水艇由河底行", e: "🚢", s: [8, 10, 10, 9] }
+            ]},
+            { q: "來到「糖果森林站」，你要：", opts: [
+                { t: "落車採集棉花糖雲", e: "🍭", s: [9, 10, 10, 10] },
+                { t: "繼續趕路，唔好受誘惑", e: "🛤️", s: [10, 5, 3, 10] },
+                { t: "將火車車輪換成冬甩", e: "🍩", s: [4, 10, 10, 5] },
+                { t: "幫森林澆水（用汽水）", e: "🥤", s: [6, 9, 9, 7] }
+            ]},
+            { q: "天氣突然變到極端寒冷，軌道結冰：", opts: [
+                { t: "啟動車輪除冰器", e: "❄️", s: [10, 6, 5, 10] },
+                { t: "叫士兵去軌道撒鹽", e: "🧂", s: [10, 8, 7, 10] },
+                { t: "喺火車前面放熱氣波", e: "🎈", s: [7, 10, 10, 8] },
+                { t: "叫大家落去溜冰", e: "⛸️", s: [3, 10, 9, 5] }
+            ]},
+            { q: "終於到達終點站「彩虹之城」：", opts: [
+                { t: "開個鳴笛音樂會慶祝", e: "🎶", s: [10, 9, 8, 10] },
+                { t: "同所有乘客影大合照", e: "📸", s: [10, 8, 6, 10] },
+                { t: "將火車變成一棟大屋", e: "🏠", s: [6, 10, 10, 7] },
+                { t: "立刻準備下一次旅程", e: "🏃", s: [9, 6, 5, 10] }
+            ]},
+            { q: "做咗一日司機，你有咩感想？", opts: [
+                { t: "安全將乘客送到最開心", e: "👨‍✈️", s: [10, 7, 5, 10] },
+                { t: "沿途風景真係好靚", e: "🎑", s: [9, 8, 6, 10] },
+                { t: "揸火車比想像中難", e: "🤯", s: [9, 6, 4, 10] },
+                { t: "我下次想試揸飛機", e: "✈️", s: [8, 9, 9, 9] }
+            ]}
+        ],
+        japan: [
+            { q: "你要成為邊種忍者/武士？", opts: [
+                { t: "影子忍者（善於潛入）", e: "🥷", s: [10, 8, 6, 10] },
+                { t: "火焰武士（武藝高強）", e: "⚔️", s: [10, 7, 5, 10] },
+                { t: "貓咪浪人", e: "🐱", s: [7, 10, 10, 8] },
+                { t: "識煮拉麵嘅武士", e: "🍜", s: [6, 10, 9, 7] }
+            ]},
+            { q: "將軍交托一個秘密任務畀你：", opts: [
+                { t: "護送神秘卷軸到山頂", e: "📜", s: [10, 7, 5, 10] },
+                { t: "潛入城堡救出小貓", e: "🏰", s: [9, 9, 7, 10] },
+                { t: "去森林捉拿惡作劇妖怪", e: "👺", s: [10, 8, 7, 10] },
+                { t: "去市集幫將軍買手信", e: "🛍️", s: [5, 9, 8, 7] }
+            ]},
+            { q: "路上遇到河流擋路，你要：", opts: [
+                { t: "使出踏水之術行過去", e: "💧", s: [10, 10, 10, 10] },
+                { t: "砍木造一隻簡單木筏", e: "🛶", s: [10, 7, 5, 10] },
+                { t: "叫隻巨型青蛙帶你過", e: "🐸", s: [8, 10, 10, 9] },
+                { t: "打電話叫渡輪嚟接", e: "⛴️", s: [1, 9, 10, 2] } // 陷阱
+            ]},
+            { q: "進入森林，霧好大，迷失咗方向：", opts: [
+                { t: "用羅盤配合同伴笛聲", e: "🎶", s: [10, 7, 6, 10] },
+                { t: "用忍術散開啲霧", e: "🌬️", s: [9, 8, 8, 10] },
+                { t: "喺樹上刻符號做標記", e: "🌳", s: [10, 6, 4, 10] },
+                { t: "原地坐低食個飯糰先", e: "🍙", s: [6, 9, 8, 8] }
+            ]},
+            { q: "突然出現咗幾個小妖怪攔路：", opts: [
+                { t: "使出煙霧彈快速閃避", e: "💣", s: [10, 8, 7, 10] },
+                { t: "用劍術嚇退佢哋", e: "🤺", s: [10, 7, 5, 10] },
+                { t: "同佢哋玩剪刀石頭布", e: "✌️", s: [4, 10, 10, 6] },
+                { t: "分一半飯糰畀佢哋食", e: "🍙", s: [9, 10, 9, 10] }
+            ]},
+            { q: "嚟到城堡大門，守衛好嚴森：", opts: [
+                { t: "扮成送菜嘅農民混入去", e: "🧺", s: [10, 9, 9, 10] },
+                { t: "用勾繩爬城牆入去", e: "🧗", s: [10, 8, 6, 10] },
+                { t: "大搖大擺行入去話搵朋友", e: "🚶", s: [2, 7, 5, 3] },
+                { t: "變成一粒石頭慢慢轆入去", e: "🪨", s: [7, 10, 10, 8] }
+            ]},
+            { q: "搵到秘密卷軸，但門口有陷阱：", opts: [
+                { t: "用苦無解除機關", e: "🗡️", s: [10, 7, 6, 10] },
+                { t: "直接跳過去，考驗身手", e: "🤸", s: [8, 9, 7, 9] },
+                { t: "叫機械小狗先去探路", e: "🐶", s: [6, 10, 10, 7] },
+                { t: "大聲叫救命", e: "🆘", s: [2, 5, 4, 3] }
+            ]},
+            { q: "撤退時被發現咗，要點走？", opts: [
+                { t: "使出分身術迷惑對方", e: "👥", s: [10, 9, 9, 10] },
+                { t: "跳入護城河游走", e: "🌊", s: [10, 7, 5, 10] },
+                { t: "喺屋頂飛躍走人", e: "🏘️", s: [10, 9, 8, 10] },
+                { t: "坐上噴射滑板", e: "🛹", s: [2, 10, 10, 2] } // 陷阱
+            ]},
+            { q: "順利返到將軍府，任務完成：", opts: [
+                { t: "雙手呈上卷軸", e: "🙇", s: [10, 5, 3, 10] },
+                { t: "要求將軍請你食拉麵", e: "🍜", s: [7, 10, 9, 8] },
+                { t: "默默離開，消失喺夜色", e: "🌙", s: [10, 8, 10, 10] },
+                { t: "開心到喺地度打滾", e: "🌀", s: [5, 10, 8, 6] }
+            ]},
+            { q: "你學到忍者/武士最重要係？", opts: [
+                { t: "守護他人嘅心", e: "🛡️", s: [10, 8, 6, 10] },
+                { t: "冷靜嘅頭腦", e: "🧠", s: [10, 6, 4, 10] },
+                { t: "靈活嘅身手", e: "🤸", s: [10, 7, 5, 10] },
+                { t: "要食飽先有氣力做嘢", e: "🍙", s: [9, 10, 8, 9] }
+            ]}
+        ]
+    };
+
+    const genericEnding = [
+        { q: "突然間，有一道光從天而降！", opts: [
+            { t: "原來係通往未來嘅傳送門", e: "🌀", s: [8, 9, 10, 8] },
+            { t: "你嘅伙伴送嚟一個驚喜大蛋糕", e: "🎂", s: [7, 10, 9, 10] },
+            { t: "發現自己獲得咗神秘力量", e: "⚡", s: [9, 9, 10, 9] },
+            { t: "天空中出現「全劇終」三個字", e: "🎬", s: [10, 5, 8, 7] }
+        ]},
+        { q: "最後一刻，你想同讀者講咩？", opts: [
+            { t: "多謝收睇，下次再見！", e: "👋", s: [10, 8, 5, 10] },
+            { t: "只要有夢想，凡事可成真", e: "🌈", s: [10, 9, 8, 10] },
+            { t: "我又要去冒險喇，拜拜！", e: "🏃", s: [10, 8, 7, 10] },
+            { t: "快啲返屋企做功課啦", e: "✏️", s: [8, 4, 3, 9] }
+        ]}
+    ];
+
+    let currentTheme = '';
+    let currentStep = 0;
+    let storyPath = [];
+    let stats = { logic: 0, fun: 0, creative: 0, coherence: 0, count: 0 };
+    let totalQuestions = 0;
+
+    function startStory(theme) {
+        currentTheme = theme;
+        currentStep = 0;
+        totalQuestions = storyDB[theme].length + genericEnding.length;
+        document.getElementById('start-screen').classList.remove('active');
+        document.getElementById('quiz-screen').classList.add('active');
+        document.getElementById('progress-area').style.display = 'block';
+        loadNext();
+    }
+
+    function loadNext() {
+        let qList = storyDB[currentTheme];
+        let qData;
+
+        if (currentStep < qList.length) {
+            qData = qList[currentStep];
+        } else if (currentStep < totalQuestions) {
+            qData = genericEnding[currentStep - qList.length];
+        } else {
+            showFinal();
+            return;
+        }
+
+        document.getElementById('step-counter').innerText = `第 ${currentStep + 1} 步 / ${totalQuestions}`;
+        document.getElementById('progress-fill').style.width = `${((currentStep + 1) / totalQuestions) * 100}%`;
+        document.getElementById('question-text').innerText = qData.q;
+        
+        const container = document.getElementById('options-container');
+        container.innerHTML = '';
+        qData.opts.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = 'opt-btn';
+            btn.innerHTML = `<span class="emoji">${opt.e}</span><span>${opt.t}</span>`;
+            btn.onclick = () => {
+                stats.logic += opt.s[0];
+                stats.fun += opt.s[1];
+                stats.creative += opt.s[2];
+                stats.coherence += opt.s[3];
+                stats.count++;
+                storyPath.push(opt.t);
+                currentStep++;
+                loadNext();
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    function showFinal() {
+        document.getElementById('quiz-screen').classList.remove('active');
+        document.getElementById('result-screen').classList.add('active');
+        document.getElementById('progress-area').style.display = 'none';
+
+        let avgL = (stats.logic / stats.count).toFixed(1);
+        let avgF = (stats.fun / stats.count).toFixed(1);
+        let avgC = (stats.creative / stats.count).toFixed(1);
+        let avgH = (stats.coherence / stats.count).toFixed(1);
+
+        let grade = "A";
+        let comment = "";
+        if (avgL >= 9 && avgH >= 9) {
+            grade = "S";
+            comment = "簡直係天才作家！你嘅故事既邏輯滿分又超級好聽！";
+        } else if (avgL >= 7) {
+            grade = "A-";
+            comment = "做得好！你係一個好出色嘅冒險家，故事發展得好順暢。";
+        } else if (avgF >= 8) {
+            grade = "B+";
+            comment = "雖然故事邏輯有啲奇怪（可能有現代嘢穿越咗？），但勝在夠搞笑！";
+        } else {
+            grade = "C";
+            comment = "故事很有創意，但下次試吓唔好喺古代用科技嘢，連貫性會更好喔！";
+        }
+
+        document.getElementById('final-grade').innerText = grade;
+        document.getElementById('final-comment').innerText = comment;
+        document.getElementById('result-display').innerHTML = `<strong>📖 你的故事摘要：</strong><br>${storyPath.join(' ➔ ')}`;
+
+        new Chart(document.getElementById('radarChart'), {
+            type: 'radar',
+            data: {
+                labels: ['邏輯性', '有趣度', '創意力', '連貫性', '完整度'],
+                datasets: [{
+                    label: '能力值',
+                    data: [avgL, avgF, avgC, avgH, 10],
+                    backgroundColor: 'rgba(255, 107, 107, 0.4)',
+                    borderColor: '#FF6B6B',
+                    pointBackgroundColor: '#333'
+                }]
+            },
+            options: {
+                scales: {
+                    r: { beginAtZero: true, max: 10, ticks: { display: false } }
+                }
+            }
+        });
+    }
+</script>
+
+</body>
+</html>
